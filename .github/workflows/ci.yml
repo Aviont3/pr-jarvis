@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Least privilege: CI only needs to read the repository.
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same branch/PR.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # engines.node is ">=18"; 18 is the minimum, 22 and 24 are current LTS lines.
+        node: [18, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      # No lockfile and no dependencies ("No dependencies; plain Node.js"),
+      # so there is nothing to install or cache.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax-check JavaScript
+        run: |
+          set -euo pipefail
+          find . -type f \( -name '*.js' -o -name '*.mjs' \) \
+            -not -path './node_modules/*' -not -path './public/vendor/*' -print0 \
+            | xargs -0 -n1 node --check
+
+      # Apps Script is JavaScript, but Node rejects the .gs extension.
+      - name: Syntax-check Apps Script
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp --suffix=.js)"
+          cp apps-script/Code.gs "$tmp"
+          node --check "$tmp"
+          rm -f "$tmp"
+
+      - name: Run unit tests (npm test)
+        run: npm test
+
+  shell:
+    name: Shell script syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: bash -n on installer and packaging scripts
+        run: |
+          set -euo pipefail
+          for f in install.sh uninstall.sh start.command packaging/build-mac-app.sh packaging/mac/launcher.sh; do
+            echo "Checking $f"
+            bash -n "$f"
+          done
+
+  package-mac:
+    name: Build Mac app zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install build tooling (Pillow, zip)
+        run: |
+          python3 -m pip install --quiet Pillow
+          if ! command -v zip >/dev/null; then sudo apt-get update && sudo apt-get install -y zip; fi
+
+      - name: Build dist/Jarvis-mac.zip
+        run: bash packaging/build-mac-app.sh
+
+      - name: Verify archive contents
+        run: |
+          set -euo pipefail
+          unzip -l dist/Jarvis-mac.zip
+          unzip -l dist/Jarvis-mac.zip | grep -q 'Jarvis.app/Contents/MacOS/Jarvis'
+          unzip -l dist/Jarvis-mac.zip | grep -q 'Jarvis.app/Contents/Info.plist'
+
+      - name: Upload built Mac app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-mac
+          path: dist/Jarvis-mac.zip
+          if-no-files-found: error
+          retention-days: 14
