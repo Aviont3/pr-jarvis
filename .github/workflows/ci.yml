@@ -99,7 +99,7 @@ jobs:
           unzip -l dist/Jarvis-mac.zip | grep -q 'Jarvis.app/Contents/Info.plist'
 
       - name: Upload built Mac app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Jarvis-mac
           path: dist/Jarvis-mac.zip
