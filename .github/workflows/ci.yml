@@ -26,7 +26,7 @@ jobs:
         # engines.node is ">=18"; 18 is the minimum, 22 and 24 are current LTS lines.
         node: [18, 22, 24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # No lockfile and no dependencies ("No dependencies; plain Node.js"),
       # so there is nothing to install or cache.
@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: bash -n on installer and packaging scripts
         run: |
@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
